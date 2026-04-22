@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="en" style="color-scheme:light;">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Calendar Maker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:       #f0f2f7;
+      --surface:  #ffffff;
+      --border:   #e2e8f0;
+      --brand:    #4f46e5;
+      --brand-lt: #eef2ff;
+      --brand-md: #c7d2fe;
+      --green:    #16a34a;
+      --red:      #dc2626;
+      --text-1:   #111827;
+      --text-2:   #374151;
+      --text-3:   #6b7280;
+      --text-4:   #9ca3af;
+      --radius:   14px;
+      --shadow:   0 4px 24px rgba(0,0,0,0.08);
+    }
+    html, body { color-scheme:light; background:var(--bg); color:var(--text-1); font-family:'DM Sans',sans-serif; min-height:100vh; }
+
+    /* ── NAV ── */
+    .nav { position:sticky; top:0; z-index:100; background:var(--surface); border-bottom:1px solid var(--border); height:56px; display:flex; align-items:center; padding:0 20px; gap:12px; }
+    .nav-logo { width:30px; height:30px; background:var(--brand); border-radius:9px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+    .nav-title { font-size:15px; font-weight:800; color:var(--text-1); }
+    .nav-user  { display:flex; align-items:center; gap:8px; margin-left:auto; }
+    .nav-email { font-size:12px; color:var(--text-3); font-family:'DM Mono',monospace; }
+
+    /* ── PAGE ── */
+    .page { width:100%; padding:24px 8px 60px; }
+
+    /* ── LOADING ── */
+    @keyframes spin { to { transform:rotate(360deg); } }
+    .spinner { width:20px; height:20px; border-radius:50%; border:2.5px solid var(--brand-md); border-top-color:var(--brand); animation:spin 0.8s linear infinite; display:inline-block; }
+    #appLoading { position:fixed; inset:0; background:var(--bg); display:none; flex-direction:column; align-items:center; justify-content:center; z-index:997; gap:16px; }
+    #appLoading.show { display:flex; }
+    #appLoading .logo-big { width:56px; height:56px; background:var(--brand); border-radius:18px; display:flex; align-items:center; justify-content:center; }
+    #appLoading p { font-size:14px; color:var(--text-3); font-weight:500; }
+
+    /* ── CARDS ── */
+    .cm-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:24px; margin-bottom:16px; box-shadow:var(--shadow); }
+    .cm-section-label { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--text-4); margin-bottom:14px; }
+
+    /* ── SHEET NAME PREVIEW ── */
+    .cm-name-preview {
+      display:inline-flex; align-items:center; gap:6px;
+      background:var(--brand-lt); border:1.5px solid var(--brand-md);
+      border-radius:10px; padding:8px 14px;
+      font-size:14px; font-weight:700; color:var(--brand);
+      margin-top:12px; min-height:40px; flex-wrap:wrap;
+      transition:all 0.2s;
+    }
+    .cm-name-preview.conflict {
+      background:#fef2f2; border-color:#fca5a5; color:var(--red);
+    }
+    .cm-name-preview.ready {
+      background:#f0fdf4; border-color:#86efac; color:#15803d;
+    }
+    .cm-name-prefix { opacity:0.55; font-weight:500; }
+
+    /* ── SEARCH BOX ── */
+    .cm-search-wrap { position:relative; }
+    .cm-search-icon { position:absolute; left:11px; top:50%; transform:translateY(-50%); color:var(--text-4); pointer-events:none; }
+    .cm-search-input { width:100%; border:1.5px solid var(--border); border-radius:10px; padding:10px 12px 10px 36px; font-size:14px; color:var(--text-1); background:var(--surface); outline:none; font-family:'DM Sans',sans-serif; color-scheme:light; transition:border-color 0.15s, box-shadow 0.15s; }
+    .cm-search-input:focus { border-color:var(--brand); box-shadow:0 0 0 3px rgba(79,70,229,0.12); }
+    .cm-search-input::placeholder { color:var(--text-4); }
+
+    /* ── CALENDAR LIST ── */
+    #cm_calList { display:flex; flex-direction:column; gap:6px; margin-top:12px; max-height:260px; overflow-y:auto; }
+    .cm-cal-item {
+      display:flex; align-items:center; justify-content:space-between;
+      padding:10px 14px; border-radius:10px; border:1.5px solid var(--border);
+      background:var(--surface); cursor:pointer; gap:10px;
+      transition:all 0.15s;
+    }
+    .cm-cal-item:hover { border-color:var(--brand-md); background:var(--brand-lt); }
+    .cm-cal-item.selected { border-color:var(--brand); background:var(--brand-lt); box-shadow:0 0 0 3px rgba(79,70,229,0.12); }
+    .cm-cal-item-name { font-size:14px; font-weight:700; color:var(--text-1); }
+    .cm-cal-item-badge { font-size:11px; font-weight:700; background:var(--brand-md); color:var(--brand); border-radius:6px; padding:2px 8px; flex-shrink:0; }
+    .cm-cal-item-suffix { font-size:12px; color:var(--text-3); margin-top:1px; }
+    .cm-no-results { font-size:13px; color:var(--text-4); padding:14px 0; text-align:center; }
+
+    /* ── CALENDAR GRID ── */
+    #cm_calendarWrap { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; box-shadow:var(--shadow); }
+    @keyframes cm-fadein { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:translateY(0)} }
+    #cm_calendarWrap { animation:cm-fadein 0.3s ease; }
+
+    .cm-cal-header { background:var(--brand); color:#fff; padding:20px 24px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+    .cm-cal-header-title { font-size:20px; font-weight:800; color:#fff; }
+    .cm-cal-header-sub { font-size:12px; opacity:0.75; color:#fff; margin-top:2px; }
+
+    .cm-day-names { display:grid; grid-template-columns:repeat(7,1fr); background:#f8fafc; border-bottom:1px solid var(--border); }
+    .cm-day-name  { padding:14px 4px; text-align:center; font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-3); }
+    .cm-day-name.weekend { color:var(--brand); }
+
+    .cm-grid { display:grid; grid-template-columns:repeat(7,1fr); }
+    .cm-cell { border-right:1px solid var(--border); border-bottom:1px solid var(--border); min-height:200px; padding:12px; position:relative; background:var(--surface); transition:background 0.12s; }
+    .cm-cell:hover { background:#f8fafc; }
+    .cm-cell.empty { background:#f4f6f9; }
+    .cm-cell:nth-child(7n) { border-right:none; }
+    @media(max-width:900px){ .cm-cell { min-height:140px; padding:8px; } }
+    @media(max-width:600px){ .cm-cell { min-height:100px; padding:6px; } }
+
+    .cm-date-num { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; border-radius:50%; font-size:17px; font-weight:800; color:var(--text-2); margin-bottom:6px; flex-shrink:0; }
+    .cm-cell.sunday   .cm-date-num { background:#fef2f2; color:var(--red); }
+    .cm-cell.saturday .cm-date-num { background:#eff6ff; color:#2563eb; }
+    .cm-cell.today    .cm-date-num { background:var(--brand); color:#fff; }
+
+    .cm-comments { display:flex; flex-direction:column; gap:5px; margin-bottom:6px; }
+    .cm-comment-bubble { border-radius:8px; padding:5px 8px; font-size:12px; line-height:1.5; word-break:break-word; position:relative; }
+    .cm-comment-author { font-size:10px; font-weight:700; letter-spacing:0.03em; margin-bottom:2px; opacity:0.75; display:flex; align-items:center; justify-content:space-between; }
+    .cm-comment-text   { color:var(--text-1); font-size:12px; }
+    .cm-comment-time   { font-size:10px; opacity:0.55; margin-top:2px; }
+
+    .cm-dept-badge { display:inline-flex; align-items:center; border-radius:5px; padding:1px 7px; font-size:11px; font-weight:800; letter-spacing:0.04em; text-transform:uppercase; margin-bottom:3px; line-height:1.6; }
+
+    .cm-new-note-wrap { display:flex; flex-direction:column; gap:4px; margin-top:4px; }
+    .cm-new-note-input {
+      width:100%; border:1px solid var(--border); border-radius:7px; padding:5px 7px; font-size:12px;
+      color:var(--text-1); resize:none; min-height:28px; overflow:hidden; line-height:1.5;
+      background:#f8fafc; font-family:'DM Sans',sans-serif; outline:none;
+      transition:border-color 0.15s, background 0.15s;
+    }
+    .cm-new-note-input:focus { border-color:var(--brand); background:#fff; }
+    .cm-new-note-input::placeholder { color:#c4cdd8; font-style:italic; }
+
+    /* ── BUTTONS ── */
+    .btn-save-cal { background:rgba(255,255,255,0.15); color:#fff; border:2px solid rgba(255,255,255,0.6); border-radius:10px; padding:10px 20px; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; gap:6px; backdrop-filter:blur(4px); font-family:'DM Sans',sans-serif; transition:all 0.15s; }
+    .btn-save-cal:hover { background:rgba(255,255,255,0.25); }
+    .btn-save-cal:disabled { opacity:0.6; cursor:default; }
+
+    .btn { display:inline-flex; align-items:center; gap:7px; padding:10px 20px; border-radius:10px; border:none; font-size:14px; font-weight:700; font-family:'DM Sans',sans-serif; cursor:pointer; transition:all 0.15s; white-space:nowrap; }
+    .btn-brand  { background:var(--brand); color:#fff; }
+    .btn-brand:hover { background:#4338ca; }
+    .btn-brand:disabled { opacity:0.4; cursor:default; pointer-events:none; }
+    .btn-ghost  { background:#f1f5f9; color:var(--text-2); border:1.5px solid var(--border); }
+    .btn-ghost:hover { background:#e5e9f0; }
+    .btn-sm { padding:7px 14px; font-size:13px; border-radius:8px; }
+
+    /* ── INPUTS ── */
+    .cm-select { width:100%; border:1.5px solid var(--border); border-radius:10px; padding:10px 36px 10px 12px; font-size:14px; color:var(--text-1); background:var(--surface); appearance:none; outline:none; cursor:pointer; font-family:'DM Sans',sans-serif; color-scheme:light; }
+    .cm-select:focus { border-color:var(--brand); box-shadow:0 0 0 3px rgba(79,70,229,0.12); }
+    .cm-num-input { border:1.5px solid var(--border); border-radius:10px; padding:10px 12px; font-size:15px; color:var(--text-1); background:var(--surface); outline:none; font-family:'DM Sans',sans-serif; color-scheme:light; }
+    .cm-num-input:focus { border-color:var(--brand); box-shadow:0 0 0 3px rgba(79,70,229,0.12); }
+    .cm-text-input { border:1.5px solid var(--border); border-radius:10px; padding:10px 12px; font-size:14px; color:var(--text-1); background:var(--surface); outline:none; font-family:'DM Sans',sans-serif; color-scheme:light; width:100%; transition:border-color 0.15s, box-shadow 0.15s; }
+    .cm-text-input:focus { border-color:var(--brand); box-shadow:0 0 0 3px rgba(79,70,229,0.12); }
+    .cm-text-input::placeholder { color:var(--text-4); }
+
+    /* ── DELETE MODAL ── */
+    @keyframes cm-modal-in { from{opacity:0;transform:scale(0.92) translateY(10px)} to{opacity:1;transform:scale(1) translateY(0)} }
+    #cm_deleteModal { display:none; position:fixed; inset:0; z-index:9999; align-items:center; justify-content:center; padding:20px; }
+    #cm_deleteModal.active { display:flex; }
+    #cm_deleteModalBg { position:absolute; inset:0; background:rgba(15,23,42,0.45); backdrop-filter:blur(3px); }
+    #cm_deleteModalBox { position:relative; background:var(--surface); border-radius:20px; padding:28px; width:100%; max-width:400px; box-shadow:0 20px 60px rgba(0,0,0,0.2); animation:cm-modal-in 0.22s cubic-bezier(.34,1.56,.64,1); }
+
+    /* ── TOAST ── */
+    #cm_toast { position:fixed; bottom:24px; right:24px; z-index:9999; padding:12px 20px; border-radius:12px; color:#fff; box-shadow:0 4px 20px rgba(0,0,0,0.2); font-size:14px; font-weight:700; font-family:'DM Sans',sans-serif; display:flex; align-items:center; gap:8px; opacity:0; pointer-events:none; transition:opacity 0.2s; }
+    #cm_toast.show { opacity:1; }
+
+    @keyframes cm-spin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
+    .cm-spin { animation:cm-spin 1s linear infinite; display:inline-block; vertical-align:middle; }
+
+    /* ── EDIT MODE BANNER ── */
+    .cm-edit-banner {
+      background: linear-gradient(135deg, #fef3c7, #fde68a);
+      border: 1.5px solid #fbbf24;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #92400e;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .cm-badge-hint { display:flex; flex-wrap:wrap; gap:4px; margin-top:3px; }
+    .cm-badge-hint-item { display:inline-flex; align-items:center; border-radius:4px; padding:1px 6px; font-size:10px; font-weight:700; letter-spacing:0.03em; cursor:default; }
+  </style>
+</head>
+<body>
+
+<!-- ── Loading overlay ── -->
+<div id="appLoading">
+  <div class="logo-big">
+    <svg width="28" height="28" fill="none" stroke="#fff" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+        d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+    </svg>
+  </div>
+  <div class="spinner"></div>
+  <p id="appLoadingText">Starting up…</p>
+</div>
+
+<!-- ── Nav ── -->
+<nav class="nav">
+  <div class="nav-logo">
+    <svg width="16" height="16" fill="none" stroke="#fff" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+        d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+    </svg>
+  </div>
+  <span class="nav-title">Calendar Maker</span>
+  <div class="nav-user">
+    <span class="nav-email" id="navEmail"></span>
+  </div>
+</nav>
+
+<!-- ── Main page ── -->
+<div class="page" id="mainPage">
+
+  <div style="margin-bottom:20px;">
+    <h2 style="font-size:22px;font-weight:800;color:var(--text-1);">Calendar Maker</h2>
+    <p style="font-size:14px;color:var(--text-3);margin-top:3px;">Create task-specific monthly calendars and save each as its own sheet.</p>
+  </div>
+
+  <!-- ══ LOAD EXISTING ══ -->
+  <div class="cm-card">
+    <p class="cm-section-label">Load Existing Calendar</p>
+
+    <!-- Search -->
+    <div class="cm-search-wrap" style="margin-bottom:10px;">
+      <svg class="cm-search-icon" width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z"/>
+      </svg>
+      <input type="text" id="cm_searchInput" class="cm-search-input"
+        placeholder="Search calendars… e.g. 'April', 'JO', 'Citation'"
+        oninput="cm_filterList()" autocomplete="off">
+    </div>
+
+    <!-- List -->
+    <div id="cm_calList"></div>
+
+    <!-- Load button -->
+    <div style="display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap;">
+      <button id="cm_loadBtn" class="btn btn-brand btn-sm" onclick="cm_loadExisting()" disabled
+        style="opacity:0.4;pointer-events:none;">
+        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+        </svg>
+        <span id="cm_loadBtnText">Load &amp; Edit</span>
+      </button>
+      <button class="btn btn-ghost btn-sm" onclick="cm_refreshSheetList()" title="Refresh list">
+        <svg id="cm_refreshIcon" width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+        </svg>
+        Refresh
+      </button>
+      <span id="cm_listStatus" style="font-size:12px;color:var(--text-4);"></span>
+    </div>
+  </div>
+
+  <!-- ══ CREATE NEW ══ -->
+  <div class="cm-card" id="cm_formCard">
+    <p class="cm-section-label">Create New Calendar</p>
+
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;">
+      <!-- Month -->
+      <div>
+        <label style="display:block;font-size:13px;font-weight:700;color:var(--text-2);margin-bottom:6px;">Month</label>
+        <input type="number" id="cm_month" class="cm-num-input" min="1" max="12" placeholder="1–12"
+          style="width:110px;" oninput="cm_onInput()">
+      </div>
+      <!-- Year -->
+      <div>
+        <label style="display:block;font-size:13px;font-weight:700;color:var(--text-2);margin-bottom:6px;">Year</label>
+        <input type="number" id="cm_year" class="cm-num-input" min="2000" max="2100" placeholder="e.g. 2026"
+          style="width:130px;" oninput="cm_onInput()">
+      </div>
+    </div>
+
+    <!-- Suffix -->
+    <div style="margin-top:14px;">
+      <label style="display:block;font-size:13px;font-weight:700;color:var(--text-2);margin-bottom:6px;">
+        Calendar Label <span style="font-weight:400;color:var(--text-4);">(what is this calendar for?)</span>
+      </label>
+      <input type="text" id="cm_suffix" class="cm-text-input"
+        placeholder="e.g. JO, Citation Sorting, Delivery Schedule, Production…"
+        oninput="cm_onInput()" autocomplete="off" maxlength="80">
+    </div>
+
+    <!-- Name preview -->
+    <div style="margin-top:10px;">
+      <div style="font-size:11px;font-weight:600;color:var(--text-4);margin-bottom:5px;text-transform:uppercase;letter-spacing:0.06em;">Tab name preview</div>
+      <div id="cm_namePreview" class="cm-name-preview">
+        <svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="opacity:0.5;">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+        </svg>
+        <span id="cm_namePreviewText" style="color:var(--text-4);font-weight:500;">Fill in month, year, and label above</span>
+      </div>
+    </div>
+
+    <div style="margin-top:16px;">
+      <button id="cm_createBtn" class="btn btn-brand" onclick="cm_createCalendar()" disabled
+        style="opacity:0.4;pointer-events:none;">
+        <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+        </svg>
+        Create Calendar
+      </button>
+    </div>
+
+    <p id="cm_inputError" style="font-size:13px;color:var(--red);margin-top:8px;display:none;"></p>
+  </div>
+
+  <!-- ══ CALENDAR PREVIEW ══ -->
+  <div id="cm_calendarSection" style="display:none;">
+
+    <!-- Edit mode banner -->
+    <div id="cm_editBanner" class="cm-edit-banner" style="display:none;">
+      <span>✏️ Edit Mode — <span id="cm_editBannerName" style="font-family:'DM Mono',monospace;font-size:12px;"></span></span>
+      <button class="btn btn-ghost btn-sm" onclick="cm_exitEditMode()">
+        <svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+        </svg>
+        New Calendar
+      </button>
+    </div>
+
+    <div id="cm_calendarWrap">
+      <!-- Header -->
+      <div class="cm-cal-header">
+        <div style="min-width:0;flex:1;">
+          <div class="cm-cal-header-title" id="cm_calTitle"></div>
+          <div class="cm-cal-header-sub" id="cm_calSub"></div>
+        </div>
+        <button id="cm_saveBtn" class="btn-save-cal" onclick="cm_save()">
+          <svg width="15" height="15" fill="none" stroke="#fff" viewBox="0 0 24 24" style="flex-shrink:0;">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/>
+          </svg>
+          <span id="cm_saveBtnText" style="color:#fff;">Save to Sheet</span>
+        </button>
+      </div>
+
+      <!-- Day names -->
+      <div class="cm-day-names">
+        <div class="cm-day-name weekend">Sun</div>
+        <div class="cm-day-name">Mon</div>
+        <div class="cm-day-name">Tue</div>
+        <div class="cm-day-name">Wed</div>
+        <div class="cm-day-name">Thu</div>
+        <div class="cm-day-name">Fri</div>
+        <div class="cm-day-name weekend">Sat</div>
+      </div>
+
+      <!-- Grid -->
+      <div class="cm-grid" id="cm_grid"></div>
+    </div>
+
+    <!-- Legend + hints -->
+    <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;padding:0 4px;align-items:center;">
+      <span style="font-size:12px;color:var(--text-3);display:flex;align-items:center;gap:4px;">
+        <span style="width:10px;height:10px;border-radius:50%;background:var(--brand);display:inline-block;"></span>Today
+      </span>
+      <span style="font-size:12px;color:var(--text-3);display:flex;align-items:center;gap:4px;">
+        <span style="width:10px;height:10px;border-radius:50%;background:#fef2f2;border:1px solid #fca5a5;display:inline-block;"></span>Sunday
+      </span>
+      <span style="font-size:12px;color:var(--text-3);display:flex;align-items:center;gap:4px;">
+        <span style="width:10px;height:10px;border-radius:50%;background:#eff6ff;border:1px solid #93c5fd;display:inline-block;"></span>Saturday
+      </span>
+    </div>
+
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 16px;margin-top:8px;">
+      <p style="font-size:12px;font-weight:700;color:var(--text-3);margin-bottom:6px;">💡 Start your note with a department name to auto-tag it:</p>
+      <div class="cm-badge-hint">
+        <span class="cm-badge-hint-item" style="background:#dc2626;color:#fff;">Sales</span>
+        <span class="cm-badge-hint-item" style="background:#16a34a;color:#111827;">Signage</span>
+        <span class="cm-badge-hint-item" style="background:#1e3a5f;color:#fff;">Production</span>
+        <span class="cm-badge-hint-item" style="background:#eab308;color:#111827;">Offset</span>
+        <span class="cm-badge-hint-item" style="background:#ea580c;color:#fff;">Admin</span>
+        <span class="cm-badge-hint-item" style="background:#7c3aed;color:#fff;">BeMore</span>
+      </div>
+      <p style="font-size:11px;color:var(--text-4);margin-top:5px;">e.g. "Sales meeting at 2pm" → shows a red <strong>Sales</strong> badge</p>
+    </div>
+
+  </div><!-- /cm_calendarSection -->
+
+</div><!-- /mainPage -->
+
+<!-- ── Delete Modal ── -->
+<div id="cm_deleteModal">
+  <div id="cm_deleteModalBg" onclick="cm_closeDeleteModal()"></div>
+  <div id="cm_deleteModalBox">
+    <div style="width:52px;height:52px;background:#fee2e2;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;">
+      <svg width="24" height="24" fill="none" stroke="#dc2626" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+      </svg>
+    </div>
+    <h3 style="font-size:18px;font-weight:800;color:var(--text-1);text-align:center;margin-bottom:8px;">Delete Note?</h3>
+    <p style="font-size:14px;color:var(--text-3);text-align:center;margin-bottom:14px;">This removes the note from this date. Save to Sheet to persist.</p>
+    <div id="cm_deletePreview" style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:12px 14px;font-size:13px;color:var(--text-2);line-height:1.5;max-height:100px;overflow-y:auto;margin-bottom:20px;"></div>
+    <div style="display:flex;gap:10px;">
+      <button onclick="cm_closeDeleteModal()" style="flex:1;background:#f1f5f9;border:none;border-radius:12px;padding:12px;font-size:14px;font-weight:700;color:var(--text-2);cursor:pointer;font-family:'DM Sans',sans-serif;">Cancel</button>
+      <button onclick="cm_confirmDelete()" style="flex:1;background:#dc2626;border:none;border-radius:12px;padding:12px;font-size:14px;font-weight:700;color:#fff;cursor:pointer;font-family:'DM Sans',sans-serif;">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Toast ── -->
+<div id="cm_toast"></div>
+
+
+<script>
+/* ══════════════════════════════════════════════
+   STATE
+══════════════════════════════════════════════ */
+var cm_currentMonth   = null;
+var cm_currentYear    = null;
+var cm_currentSuffix  = '';
+var cm_currentSheetName = '';
+var cm_notes          = {};
+var cm_originalNotes  = {};
+var cm_currentUser    = '';
+var cm_allCalendars   = [];   // full list from server
+var cm_selectedSheet  = '';   // selected in load list
+var cm_isEditing      = false;
+var cm_pendingDelete  = null;
+var cm_checkTimeout   = null;
+
+var CM_MONTHS = ['January','February','March','April','May','June',
+  'July','August','September','October','November','December'];
+
+var CM_DEPT_BADGES = [
+  { key:'sales',      label:'Sales',      bg:'#dc2626', color:'#ffffff' },
+  { key:'signage',    label:'Signage',    bg:'#16a34a', color:'#111827' },
+  { key:'production', label:'Production', bg:'#1e3a5f', color:'#ffffff' },
+  { key:'offset',     label:'Offset',     bg:'#eab308', color:'#111827' },
+  { key:'admin',      label:'Admin',      bg:'#ea580c', color:'#ffffff' },
+  { key:'bemore',     label:'BeMore',     bg:'#7c3aed', color:'#ffffff' }
+];
+
+var CM_USER_COLORS = [
+  { bg:'#e0e7ff', text:'#3730a3' }, { bg:'#dcfce7', text:'#15803d' },
+  { bg:'#fef9c3', text:'#854d0e' }, { bg:'#fce7f3', text:'#9d174d' },
+  { bg:'#ffedd5', text:'#9a3412' }, { bg:'#ede9fe', text:'#5b21b6' },
+  { bg:'#fff1f2', text:'#9f1239' }, { bg:'#f0fdf4', text:'#166534' }
+];
+var cm_userColorMap = {}, cm_userColorIdx = 0;
+function cm_getUserColor(email) {
+  if (!cm_userColorMap[email]) { cm_userColorMap[email] = CM_USER_COLORS[cm_userColorIdx % CM_USER_COLORS.length]; cm_userColorIdx++; }
+  return cm_userColorMap[email];
+}
+function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+
+/* ══════════════════════════════════════════════
+   INIT
+══════════════════════════════════════════════ */
+window.addEventListener('load', function() {
+  // Prefill current month/year
+  var now = new Date();
+  document.getElementById('cm_month').value = now.getMonth() + 1;
+  document.getElementById('cm_year').value  = now.getFullYear();
+
+  google.script.run
+    .withSuccessHandler(function(u) {
+      document.getElementById('navEmail').textContent = u.email || '';
+      cm_currentUser = u.email || '';
+    })
+    .withFailureHandler(function(){})
+    .getUserInfo();
+
+  document.getElementById('appLoading').classList.add('show');
+  document.getElementById('appLoadingText').textContent = 'Loading calendars…';
+  google.script.run
+    .withSuccessHandler(function(r) {
+      document.getElementById('appLoading').classList.remove('show');
+      _storeAndRenderList(r);
+      cm_onInput(); // run validation now that we have the list
+    })
+    .withFailureHandler(function(e) {
+      document.getElementById('appLoading').classList.remove('show');
+      cm_toast('error', 'Could not load sheet list: ' + e.message);
+    })
+    .getCalendarSheetList();
+});
+
+/* ══════════════════════════════════════════════
+   SHEET LIST
+══════════════════════════════════════════════ */
+function _storeAndRenderList(r) {
+  if (r.success) {
+    cm_allCalendars = r.list || [];
+  } else {
+    cm_allCalendars = [];
+  }
+  cm_filterList();
+  var count = cm_allCalendars.length;
+  document.getElementById('cm_listStatus').textContent =
+    count ? count + ' calendar' + (count !== 1 ? 's' : '') + ' saved' : 'No calendars saved yet';
+}
+
+function cm_filterList() {
+  var q     = (document.getElementById('cm_searchInput').value || '').toLowerCase().trim();
+  var list  = cm_allCalendars;
+  var shown = q ? list.filter(function(item){
+    return item.sheetName.toLowerCase().indexOf(q) !== -1;
+  }) : list;
+
+  var container = document.getElementById('cm_calList');
+  if (!shown.length) {
+    container.innerHTML = '<div class="cm-no-results">' + (q ? 'No calendars match "'+q+'"' : 'No saved calendars yet.') + '</div>';
+    return;
+  }
+
+  container.innerHTML = shown.map(function(item) {
+    var isSelected = (item.sheetName === cm_selectedSheet);
+    var suffix     = item.suffix ? item.suffix : '—';
+    return '<div class="cm-cal-item' + (isSelected ? ' selected' : '') + '" '
+      + 'onclick="cm_selectCalItem(this, \'' + item.sheetName.replace(/'/g, "\\'") + '\')">'
+      + '<div>'
+        + '<div class="cm-cal-item-name">' + _esc(item.sheetName) + '</div>'
+        + '<div class="cm-cal-item-suffix">' + _esc(suffix) + '</div>'
+      + '</div>'
+      + '<span class="cm-cal-item-badge">' + item.monthName.slice(0,3) + ' ' + item.year + '</span>'
+      + '</div>';
+  }).join('');
+}
+
+function _esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function cm_selectCalItem(el, sheetName) {
+  cm_selectedSheet = sheetName;
+  document.querySelectorAll('.cm-cal-item').forEach(function(e){ e.classList.remove('selected'); });
+  el.classList.add('selected');
+  var btn = document.getElementById('cm_loadBtn');
+  btn.disabled = false; btn.style.opacity = '1'; btn.style.pointerEvents = 'auto';
+}
+
+function cm_refreshSheetList() {
+  var icon = document.getElementById('cm_refreshIcon');
+  icon.style.animation = 'cm-spin 0.8s linear infinite';
+  document.getElementById('cm_listStatus').textContent = 'Refreshing…';
+  google.script.run
+    .withSuccessHandler(function(r) {
+      icon.style.animation = '';
+      _storeAndRenderList(r);
+      cm_onInput();
+    })
+    .withFailureHandler(function(e) {
+      icon.style.animation = '';
+      cm_toast('error', 'Refresh failed: ' + e.message);
+    })
+    .getCalendarSheetList();
+}
+
+/* ══════════════════════════════════════════════
+   INPUT VALIDATION + NAME PREVIEW
+══════════════════════════════════════════════ */
+function cm_buildSheetName(m, y, suffix) {
+  var base = CM_MONTHS[m-1] + ' ' + y;
+  return suffix ? base + ' - ' + suffix : base;
+}
+
+function cm_onInput() {
+  var m      = parseInt(document.getElementById('cm_month').value);
+  var y      = parseInt(document.getElementById('cm_year').value);
+  var suffix = document.getElementById('cm_suffix').value.trim();
+  var err    = document.getElementById('cm_inputError');
+  var btn    = document.getElementById('cm_createBtn');
+  var prev   = document.getElementById('cm_namePreview');
+  var prevTxt= document.getElementById('cm_namePreviewText');
+
+  var validMY = !isNaN(m) && m >= 1 && m <= 12 && !isNaN(y) && y >= 2000 && y <= 2100;
+
+  if (!validMY) {
+    prev.className = 'cm-name-preview';
+    prevTxt.textContent = 'Fill in month, year, and label above';
+    prevTxt.style.color = 'var(--text-4)';
+    btn.disabled = true; btn.style.opacity = '0.4'; btn.style.pointerEvents = 'none';
+    err.style.display = 'none';
+    return;
+  }
+
+  if (!suffix) {
+    prev.className = 'cm-name-preview';
+    prevTxt.textContent = CM_MONTHS[m-1] + ' ' + y + ' — add a label above';
+    prevTxt.style.color = 'var(--text-3)';
+    btn.disabled = true; btn.style.opacity = '0.4'; btn.style.pointerEvents = 'none';
+    err.style.display = 'none';
+    return;
+  }
+
+  var sheetName = cm_buildSheetName(m, y, suffix);
+  prevTxt.textContent = sheetName;
+  prevTxt.style.color = '';
+
+  // Check if name conflicts
+  var exists = cm_allCalendars.some(function(c){ return c.sheetName === sheetName; });
+  if (exists) {
+    prev.className = 'cm-name-preview conflict';
+    btn.disabled = true; btn.style.opacity = '0.4'; btn.style.pointerEvents = 'none';
+    err.textContent = '"' + sheetName + '" already exists — use Load & Edit above.';
+    err.style.color = '#b45309'; err.style.display = 'block';
+  } else {
+    prev.className = 'cm-name-preview ready';
+    btn.disabled = false; btn.style.opacity = '1'; btn.style.pointerEvents = 'auto';
+    err.style.display = 'none';
+  }
+}
+
+/* ══════════════════════════════════════════════
+   CREATE CALENDAR
+══════════════════════════════════════════════ */
+function cm_createCalendar() {
+  var m      = parseInt(document.getElementById('cm_month').value);
+  var y      = parseInt(document.getElementById('cm_year').value);
+  var suffix = document.getElementById('cm_suffix').value.trim();
+  var err    = document.getElementById('cm_inputError');
+
+  if (isNaN(m)||m<1||m>12)       { err.textContent='Valid month required (1–12).'; err.style.display='block'; return; }
+  if (isNaN(y)||y<2000||y>2100)  { err.textContent='Valid year required (2000–2100).'; err.style.display='block'; return; }
+  if (!suffix)                    { err.textContent='Please enter a calendar label (e.g. "JO", "Citation Sorting").'; err.style.display='block'; return; }
+  err.style.display = 'none';
+
+  cm_currentMonth     = m;
+  cm_currentYear      = y;
+  cm_currentSuffix    = suffix;
+  cm_currentSheetName = cm_buildSheetName(m, y, suffix);
+  cm_notes            = {};
+  cm_originalNotes    = {};
+  cm_isEditing        = false;
+
+  _showCalendar();
+}
+
+function _showCalendar() {
+  document.getElementById('cm_calTitle').textContent = cm_currentSheetName;
+  document.getElementById('cm_calSub').textContent   = cm_isEditing ? 'Editing existing calendar' : 'Click any date to add notes';
+
+  // Edit banner
+  var banner = document.getElementById('cm_editBanner');
+  if (cm_isEditing) {
+    banner.style.display = 'flex';
+    document.getElementById('cm_editBannerName').textContent = cm_currentSheetName;
+  } else {
+    banner.style.display = 'none';
+  }
+
+  // Reset save button
+  var saveBtn = document.getElementById('cm_saveBtn');
+  saveBtn.disabled = false; saveBtn.style.opacity = '1'; saveBtn.style.pointerEvents = 'auto';
+  document.getElementById('cm_saveBtnText').textContent = 'Save to Sheet';
+  saveBtn.style.background = 'rgba(255,255,255,0.15)'; saveBtn.style.borderColor = 'rgba(255,255,255,0.6)';
+
+  cm_buildGrid(cm_currentMonth, cm_currentYear);
+
+  var section = document.getElementById('cm_calendarSection');
+  section.style.display = 'block';
+  var wrap = document.getElementById('cm_calendarWrap');
+  wrap.style.animation = 'none'; void wrap.offsetWidth; wrap.style.animation = 'cm-fadein 0.3s ease';
+  setTimeout(function(){ section.scrollIntoView({ behavior:'smooth', block:'start' }); }, 80);
+}
+
+function cm_exitEditMode() {
+  cm_isEditing = false;
+  document.getElementById('cm_calendarSection').style.display = 'none';
+  document.getElementById('cm_formCard').style.display = 'block';
+  document.getElementById('cm_editBanner').style.display = 'none';
+  cm_selectedSheet = '';
+  cm_filterList();
+  var btn = document.getElementById('cm_loadBtn');
+  btn.disabled = true; btn.style.opacity = '0.4'; btn.style.pointerEvents = 'none';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+/* ══════════════════════════════════════════════
+   BUILD GRID
+══════════════════════════════════════════════ */
+function cm_buildGrid(month, year) {
+  var grid     = document.getElementById('cm_grid');
+  var today    = new Date();
+  var todayStr = today.getFullYear() + '-' + pad2(today.getMonth()+1) + '-' + pad2(today.getDate());
+  var firstDay = new Date(year, month-1, 1).getDay();
+  var daysInMo = new Date(year, month, 0).getDate();
+  var html = '';
+
+  for (var i = 0; i < firstDay; i++) html += '<div class="cm-cell empty"></div>';
+
+  for (var d = 1; d <= daysInMo; d++) {
+    var dow     = new Date(year, month-1, d).getDay();
+    var dateKey = year + '-' + pad2(month) + '-' + pad2(d);
+    var isToday = (dateKey === todayStr);
+    var cls     = 'cm-cell' + (dow===0?' sunday':'') + (dow===6?' saturday':'') + (isToday?' today':'');
+    var bubbles = cm_renderBubbles(cm_notes[dateKey]||'', dateKey);
+
+    html += '<div class="' + cls + '" data-key="' + dateKey + '">';
+    html += '<div class="cm-date-num">' + d + '</div>';
+    html += '<div class="cm-comments" id="cm_bubbles_' + dateKey + '">' + bubbles + '</div>';
+    html += '<div class="cm-new-note-wrap">';
+    html += '<textarea class="cm-new-note-input" id="cm_input_' + dateKey + '" data-key="' + dateKey
+      + '" rows="1" placeholder="Add a note…" oninput="this.style.height=\'auto\';this.style.height=this.scrollHeight+\'px\'"></textarea>';
+    html += '</div></div>';
+  }
+
+  var total = firstDay + daysInMo;
+  var rem   = total % 7;
+  if (rem !== 0) for (var j = 0; j < (7-rem); j++) html += '<div class="cm-cell empty"></div>';
+
+  grid.innerHTML = html;
+}
+
+/* ══════════════════════════════════════════════
+   PARSE / RENDER ENTRIES
+══════════════════════════════════════════════ */
+function cm_parseEntries(raw) {
+  if (!raw || !raw.trim()) return [];
+  var entries = [];
+  var blocks  = raw.split('\n---\n');
+  blocks.forEach(function(block) {
+    var lines     = block.split('\n');
+    var firstLine = lines[0];
+    var m = firstLine.match(/^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) · ([^\]]+)\] ?(.*)/);
+    if (m) {
+      var restLines = lines.slice(1).join('\n');
+      var text      = m[3] + (restLines ? '\n' + restLines : '');
+      entries.push({ timestamp: m[1], author: m[2].trim(), text: text.trim() });
+    } else {
+      entries.push({ timestamp: '', author: 'Note', text: block.trim() });
+    }
+  });
+  return entries;
+}
+
+function cm_serializeEntries(entries) {
+  return entries.map(function(e) {
+    if (e.timestamp && e.author && e.author !== 'Note') {
+      return '[' + e.timestamp + ' · ' + e.author + '] ' + e.text;
+    }
+    return e.text;
+  }).join('\n---\n');
+}
+
+function cm_formatTs(ts) {
+  if (!ts) return '';
+  var m = ts.match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/);
+  if (!m) return ts;
+  var months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  var h = parseInt(m[4]), min = m[5], ampm = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return months[parseInt(m[2])-1] + ' ' + parseInt(m[3]) + ', ' + m[1] + ', ' + h + ':' + min + ' ' + ampm;
+}
+
+function cm_detectBadge(text) {
+  if (!text || !text.trim()) return null;
+  var trimmed = text.trim();
+  for (var i = 0; i < CM_DEPT_BADGES.length; i++) {
+    var d  = CM_DEPT_BADGES[i];
+    var re = new RegExp('^' + d.key + '([\\s:\\-\\n]|$)', 'i');
+    if (trimmed.match(re)) {
+      var after = trimmed.slice(d.key.length).replace(/^[\s:\-]+/, '');
+      return { badge: d, rest: after };
+    }
+  }
+  return null;
+}
+function cm_badgeHtml(badge) {
+  return '<span class="cm-dept-badge" style="background:' + badge.bg + ';color:' + badge.color + ';">' + badge.label + '</span>';
+}
+
+function cm_renderBubbles(raw, dateKey) {
+  var entries = cm_parseEntries(raw);
+  if (!entries.length) return '';
+  return entries.map(function(e, idx) {
+    var col       = cm_getUserColor(e.author);
+    var shortName = e.author.indexOf('@') !== -1 ? e.author.split('@')[0] : e.author;
+    var isOwn     = (e.author === cm_currentUser);
+    var editBtn   = isOwn
+      ? '<button onclick="cm_startEdit(\''+dateKey+'\','+idx+',this)" style="background:none;border:none;cursor:pointer;padding:0 3px;font-size:10px;color:'+col.text+';opacity:0.7;" title="Edit">✏️</button>'
+        + '<button onclick="cm_deleteEntry(\''+dateKey+'\','+idx+')" style="background:none;border:none;cursor:pointer;padding:0 3px;font-size:10px;color:#dc2626;opacity:0.7;" title="Delete">🗑️</button>'
+      : '';
+    var detected = cm_detectBadge(e.text);
+    var noteBody = '';
+    if (detected) {
+      var restEsc = detected.rest ? detected.rest.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>') : '';
+      noteBody = cm_badgeHtml(detected.badge) + (restEsc ? '<div style="margin-top:3px;" class="cm-comment-text">'+restEsc+'</div>' : '');
+    } else {
+      noteBody = '<div class="cm-comment-text">' + e.text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>') + '</div>';
+    }
+    return '<div class="cm-comment-bubble" id="cm_bubble_'+dateKey+'_'+idx+'" style="background:'+col.bg+';">'
+      + '<div class="cm-comment-author" style="color:'+col.text+';"><span>'+shortName+'</span>'+editBtn+'</div>'
+      + noteBody
+      + (e.timestamp ? '<div class="cm-comment-time" style="color:'+col.text+';">'+cm_formatTs(e.timestamp)+'</div>' : '')
+      + '</div>';
+  }).join('');
+}
+
+/* ══════════════════════════════════════════════
+   EDIT / DELETE BUBBLES
+══════════════════════════════════════════════ */
+function cm_startEdit(dateKey, idx, btn) {
+  var entries  = cm_parseEntries(cm_notes[dateKey]||'');
+  var e        = entries[idx]; if (!e) return;
+  var col      = cm_getUserColor(e.author);
+  var bubbleEl = document.getElementById('cm_bubble_'+dateKey+'_'+idx);
+  var badgeEl  = bubbleEl.querySelector('.cm-dept-badge');
+  if (badgeEl) badgeEl.remove();
+  var textDiv = bubbleEl.querySelector('.cm-comment-text');
+  if (textDiv) textDiv.remove();
+  var ta = document.createElement('textarea');
+  ta.value = e.text;
+  ta.style.cssText = 'width:100%;border:1px solid '+col.text+';border-radius:5px;padding:4px;font-size:12px;font-family:inherit;resize:none;background:#fff;color:#111827;min-height:48px;outline:none;margin-top:3px;';
+  ta.rows = 3;
+  var timeEl = bubbleEl.querySelector('.cm-comment-time');
+  if (timeEl) bubbleEl.insertBefore(ta, timeEl); else bubbleEl.appendChild(ta);
+  ta.focus();
+  btn.textContent = '💾'; btn.title = 'Save edit';
+  btn.onclick = function() { cm_saveEdit(dateKey, idx, ta.value, btn); };
+  var cancelBtn = document.createElement('button');
+  cancelBtn.textContent = '✕'; cancelBtn.title = 'Cancel';
+  cancelBtn.style.cssText = 'background:none;border:none;cursor:pointer;padding:0 4px;font-size:10px;color:'+col.text+';opacity:0.7;';
+  cancelBtn.onclick = function() {
+    var b = document.getElementById('cm_bubbles_'+dateKey);
+    if (b) b.innerHTML = cm_renderBubbles(cm_notes[dateKey]||'', dateKey);
+  };
+  btn.parentNode.insertBefore(cancelBtn, btn.nextSibling);
+}
+
+function cm_saveEdit(dateKey, idx, newText, btn) {
+  var entries = cm_parseEntries(cm_notes[dateKey]||'');
+  if (!entries[idx]) return;
+  entries[idx].text = newText.trim();
+  var rebuilt = cm_serializeEntries(entries);
+  cm_notes[dateKey] = rebuilt;
+  var b = document.getElementById('cm_bubbles_'+dateKey);
+  if (b) b.innerHTML = cm_renderBubbles(rebuilt, dateKey);
+  cm_toast('success', 'Note updated — remember to Save to Sheet.');
+}
+
+function cm_deleteEntry(dateKey, idx) {
+  var entries = cm_parseEntries(cm_notes[dateKey]||'');
+  if (!entries[idx]) return;
+  var preview = entries[idx].text.substring(0,200) + (entries[idx].text.length > 200 ? '…' : '');
+  document.getElementById('cm_deletePreview').textContent = preview;
+  cm_pendingDelete = { dateKey: dateKey, idx: idx };
+  document.getElementById('cm_deleteModal').classList.add('active');
+}
+
+function cm_closeDeleteModal() {
+  document.getElementById('cm_deleteModal').classList.remove('active');
+  cm_pendingDelete = null;
+}
+
+function cm_confirmDelete() {
+  if (!cm_pendingDelete) return;
+  var dateKey = cm_pendingDelete.dateKey, idx = cm_pendingDelete.idx;
+  cm_closeDeleteModal();
+  var entries = cm_parseEntries(cm_notes[dateKey]||'');
+  entries.splice(idx, 1);
+  var rebuilt = cm_serializeEntries(entries);
+  cm_notes[dateKey] = rebuilt;
+  var b = document.getElementById('cm_bubbles_'+dateKey);
+  if (b) b.innerHTML = cm_renderBubbles(rebuilt, dateKey);
+  cm_toast('success', 'Note deleted — remember to Save to Sheet.');
+}
+
+/* ══════════════════════════════════════════════
+   BUILD NOTE STRING (FIXED: uses \n---\n)
+══════════════════════════════════════════════ */
+function cm_buildNoteString(dateKey, newText) {
+  var existing = cm_notes[dateKey] || '';
+  if (!newText || !newText.trim()) return existing;
+  var now    = new Date();
+  var ts     = now.getFullYear() + '-' + pad2(now.getMonth()+1) + '-' + pad2(now.getDate())
+             + ' ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes());
+  var author = cm_currentUser || 'Unknown';
+  var entry  = '[' + ts + ' · ' + author + '] ' + newText.trim();
+  return existing ? existing + '\n---\n' + entry : entry;
+}
+
+/* ══════════════════════════════════════════════
+   SAVE TO SHEET
+══════════════════════════════════════════════ */
+function cm_save() {
+  if (!cm_currentMonth || !cm_currentYear || !cm_currentSheetName) return;
+  var saveBtn     = document.getElementById('cm_saveBtn');
+  var saveBtnText = document.getElementById('cm_saveBtnText');
+
+  // Commit unsaved textarea inputs first
+  document.querySelectorAll('.cm-new-note-input').forEach(function(ta) {
+    var key     = ta.getAttribute('data-key'); if (!key) return;
+    var newText = ta.value.trim();
+    if (newText) cm_notes[key] = cm_buildNoteString(key, newText);
+  });
+
+  var daysInMo = new Date(cm_currentYear, cm_currentMonth, 0).getDate();
+  var dayNames = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  var rows     = [];
+  for (var d = 1; d <= daysInMo; d++) {
+    var dateKey = cm_currentYear + '-' + pad2(cm_currentMonth) + '-' + pad2(d);
+    rows.push({
+      date:    dateKey,
+      day:     d,
+      dayName: dayNames[new Date(cm_currentYear, cm_currentMonth-1, d).getDay()],
+      note:    cm_notes[dateKey] || ''
+    });
+  }
+
+  var payload = {
+    sheetName:     cm_currentSheetName,
+    month:         cm_currentMonth,
+    year:          cm_currentYear,
+    monthName:     CM_MONTHS[cm_currentMonth-1],
+    suffix:        cm_currentSuffix,
+    rows:          rows,
+    isEdit:        cm_isEditing,
+    originalNotes: cm_isEditing ? cm_originalNotes : {}
+  };
+
+  saveBtn.disabled = true; saveBtn.style.opacity = '0.8'; saveBtn.style.pointerEvents = 'none';
+  saveBtnText.innerHTML = '<svg class="cm-spin" width="14" height="14" fill="none" viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;margin-right:6px;"><circle style="opacity:0.4;" cx="12" cy="12" r="10" stroke="#fff" stroke-width="4"/><path style="opacity:0.9;" fill="#fff" d="M4 12a8 8 0 018-8v8z"/></svg>Saving…';
+
+  google.script.run
+    .withSuccessHandler(function(r) {
+      saveBtn.disabled = false; saveBtn.style.opacity = '1'; saveBtn.style.pointerEvents = 'auto';
+      if (r.success) {
+        saveBtnText.textContent = '✓ Saved!';
+        saveBtn.style.background = 'rgba(134,239,172,0.3)'; saveBtn.style.borderColor = 'rgba(134,239,172,0.8)';
+        document.getElementById('cm_calSub').textContent = 'Last saved: ' + new Date().toLocaleTimeString();
+        cm_toast('success', r.message);
+        cm_originalNotes = JSON.parse(JSON.stringify(cm_notes));
+        cm_isEditing = true; // After first save, always in edit mode
+
+        // Update edit banner
+        document.getElementById('cm_editBanner').style.display = 'flex';
+        document.getElementById('cm_editBannerName').textContent = cm_currentSheetName;
+        document.getElementById('cm_calSub').textContent = 'Editing: ' + cm_currentSheetName;
+
+        // Clear textareas, refresh bubbles
+        document.querySelectorAll('.cm-new-note-input').forEach(function(ta) {
+          var key = ta.getAttribute('data-key');
+          if (key) { var b = document.getElementById('cm_bubbles_'+key); if(b) b.innerHTML = cm_renderBubbles(cm_notes[key]||'',key); }
+          ta.value = ''; ta.style.height = '';
+        });
+
+        // Add to list if new
+        var alreadyInList = cm_allCalendars.some(function(c){ return c.sheetName === cm_currentSheetName; });
+        if (!alreadyInList) {
+          cm_allCalendars.unshift({
+            sheetName:  cm_currentSheetName,
+            month:      cm_currentMonth,
+            year:       cm_currentYear,
+            monthName:  CM_MONTHS[cm_currentMonth-1],
+            suffix:     cm_currentSuffix,
+            displayLabel: cm_currentSheetName
+          });
+          cm_filterList();
+        }
+        cm_onInput(); // re-check conflict state
+
+        setTimeout(function(){
+          saveBtnText.textContent = 'Save to Sheet';
+          saveBtn.style.background = 'rgba(255,255,255,0.15)';
+          saveBtn.style.borderColor = 'rgba(255,255,255,0.6)';
+        }, 3000);
+      } else {
+        saveBtnText.textContent = 'Save to Sheet';
+        saveBtn.style.background = 'rgba(255,255,255,0.15)'; saveBtn.style.borderColor = 'rgba(255,255,255,0.6)';
+        cm_toast('error', r.message);
+      }
+    })
+    .withFailureHandler(function(e) {
+      saveBtn.disabled = false; saveBtn.style.opacity = '1'; saveBtn.style.pointerEvents = 'auto';
+      saveBtnText.textContent = 'Save to Sheet';
+      saveBtn.style.background = 'rgba(255,255,255,0.15)'; saveBtn.style.borderColor = 'rgba(255,255,255,0.6)';
+      cm_toast('error', 'Error: ' + e.message);
+    })
+    .saveCalendarSheet(payload);
+}
+
+/* ══════════════════════════════════════════════
+   LOAD EXISTING
+══════════════════════════════════════════════ */
+function cm_loadExisting() {
+  var sheetName = cm_selectedSheet;
+  if (!sheetName) return;
+  var btn     = document.getElementById('cm_loadBtn');
+  var btnText = document.getElementById('cm_loadBtnText');
+  btn.disabled = true; btn.style.opacity = '0.8'; btn.style.pointerEvents = 'none';
+  btnText.innerHTML = '<svg class="cm-spin" width="14" height="14" fill="none" viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;margin-right:4px;"><circle style="opacity:0.4;" cx="12" cy="12" r="10" stroke="#fff" stroke-width="4"/><path style="opacity:0.9;" fill="#fff" d="M4 12a8 8 0 018-8v8z"/></svg>Loading…';
+
+  google.script.run
+    .withSuccessHandler(function(r) {
+      btn.disabled = false; btn.style.opacity = '1'; btn.style.pointerEvents = 'auto';
+      btnText.textContent = 'Load & Edit';
+      if (!r.success) { cm_toast('error', r.message); return; }
+
+      cm_currentMonth     = r.month;
+      cm_currentYear      = r.year;
+      cm_currentSuffix    = r.suffix || '';
+      cm_currentSheetName = r.sheetName;
+      cm_notes            = r.notes || {};
+      cm_originalNotes    = JSON.parse(JSON.stringify(cm_notes));
+      cm_isEditing        = true;
+
+      // Sync create form fields
+      document.getElementById('cm_month').value  = r.month;
+      document.getElementById('cm_year').value   = r.year;
+      document.getElementById('cm_suffix').value = r.suffix || '';
+      cm_onInput();
+
+      // Hide create form while editing
+      document.getElementById('cm_formCard').style.display = 'none';
+
+      _showCalendar();
+      cm_toast('success', '"' + r.sheetName + '" loaded — make changes and Save to Sheet.');
+    })
+    .withFailureHandler(function(e) {
+      btn.disabled = false; btn.style.opacity = '1'; btn.style.pointerEvents = 'auto';
+      btnText.textContent = 'Load & Edit';
+      cm_toast('error', 'Failed to load: ' + e.message);
+    })
+    .loadCalendarSheet(sheetName);
+}
+
+/* ══════════════════════════════════════════════
+   TOAST
+══════════════════════════════════════════════ */
+function cm_toast(type, msg) {
+  var t  = document.getElementById('cm_toast');
+  var bg = type === 'success' ? '#16a34a' : '#dc2626';
+  var icon = type === 'success'
+    ? '<svg style="width:15px;height:15px;flex-shrink:0;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>'
+    : '<svg style="width:15px;height:15px;flex-shrink:0;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>';
+  t.innerHTML = icon + msg;
+  t.style.background = bg;
+  t.classList.add('show');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(function(){ t.classList.remove('show'); }, 5000);
+}
+</script>
+</body>
+</html>
